@@ -2,6 +2,62 @@
 
 开源自部署的代理节点管理面板，支持一键安装、多协议节点部署、订阅生成与分享。
 
+---
+
+> ## ⚙️ 当前开发分支:`feature/custom-ai-provider`
+>
+> **本分支不会合入 `main`,合并前请确认。** 仅用于本次迭代的开发与验证。
+>
+> ### 迭代目标
+>
+> 给 NextPanel 现有的 AI 集成模块(`apps/server/src/openrouter/`)加上**自定义 AI Provider**支持,让用户除了 OpenRouter 之外还能选用国内大模型(尤其 **MiniMax**)、OpenAI、DeepSeek、Kimi、智谱、通义,或任意 OpenAI 兼容端点。
+>
+> ### 迭代细节
+>
+> - **路径**:轻量改造(路径 1)。原 `OpenRouterSetting` 表加一列 `baseURL`,模块/路由/加密字段全部保持原名,**最小化改动**
+> - **预设清单(8 项)**:OpenRouter / OpenAI / DeepSeek / MiniMax / Kimi / 智谱 GLM / 通义千问 / 自定义。预设写在前端常量 `apps/web/src/lib/ai-providers.ts`
+> - **MiniMax**:走新版 OpenAI 兼容 API(`https://api.minimax.chat/v1/chat/completions`),默认模型 `MiniMax-Text-01`
+> - **不重命名,不引入适配器层,不做多套配置切换** — 全部为 YAGNI 决策,详见 [设计文档](docs/superpowers/specs/2026-04-25-custom-ai-provider-design.md)
+> - **生产兼容**:Postgres `ALTER TABLE ADD COLUMN ... DEFAULT` 即时执行,新列默认值指向 OpenRouter,**已有配置零行为变化**
+>
+> ### 迭代范围
+>
+> | 文件 | 改动类型 | 行数预估 |
+> |---|---|---|
+> | `apps/server/prisma/schema.prisma` | 加 1 列 | +1 |
+> | `apps/server/prisma/migrations/{TIMESTAMP}_add_baseurl_to_openrouter/migration.sql` | 新增(prisma 自动生成) | +2 |
+> | `apps/server/src/openrouter/openrouter.service.ts` | 替换 3 处硬编码 URL | ~5 |
+> | `apps/server/src/openrouter/openrouter-settings.service.ts` | 加 baseURL 读写 | ~10 |
+> | `apps/server/src/openrouter/dto/update-openrouter-settings.dto.ts` | 加字段 | ~5 |
+> | `apps/web/src/lib/ai-providers.ts` | 新增预设常量 | +20 |
+> | `apps/web/src/app/(dashboard)/settings/openrouter/page.tsx` | 加 Provider 下拉 + Base URL 字段 | ~50 |
+> | 总计 | | **~95 行** |
+>
+> ### 部署到生产的步骤(本分支测试通过后)
+>
+> ```bash
+> # 在生产服务器上(/opt/apps/nextpanel)
+> git fetch origin
+> git checkout feature/custom-ai-provider
+> pnpm install
+> pnpm -r build
+> cd apps/server && pnpm exec prisma migrate deploy
+> pm2 reload nextpanel-server nextpanel-web   # 平滑重启,中断 < 3 秒
+> ```
+>
+> ### 回滚
+>
+> ```bash
+> git checkout main
+> pnpm -r build
+> pm2 reload nextpanel-server nextpanel-web
+> # DB 新列保留无害,代码不引用即可;真要 drop 见设计文档
+> ```
+>
+> 完整设计与决策记录见 [docs/superpowers/specs/2026-04-25-custom-ai-provider-design.md](docs/superpowers/specs/2026-04-25-custom-ai-provider-design.md)。
+
+---
+
 ## 功能一览
 
 ### 服务器管理
