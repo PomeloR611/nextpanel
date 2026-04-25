@@ -8,6 +8,17 @@
 >
 > **本分支不会合入 `main`,合并前请确认。** 仅用于本次迭代的开发与验证。
 >
+> ### ✅ 状态:已完成 staging 验收 + prod 部署(2026-04-26)
+>
+> | 环境 | URL | 状态 | 验证 |
+> |---|---|---|---|
+> | **Staging** | https://staging.pomeloagi.com | 跑 `feature/custom-ai-provider` HEAD | ✅ 后端 API 单元测试 + 端到端校验全过(创建/更新/preserve/switch/invalid URL/localhost URL),前端 UI 验证(provider 下拉、Base URL 编辑、AutoComplete 模型),DeepSeek 真实 key 测试连接成功 |
+> | **Production** | https://pomeloagi.com | 跑 `feature/custom-ai-provider` HEAD(同 staging) | ✅ `prisma migrate deploy` 应用迁移 + `pm2 reload` 平滑重启(< 3s 中断),老功能(服务器列表、节点、订阅、登录)全部回归通过,新 AI Provider 设置页可访问 |
+>
+> Pre-deploy 备份在服务器:`/opt/backups/nextpanel/pre-ai-provider-20260425-155252.sql`(8.6MB)
+>
+> Staging 环境保留中,后续迭代会复用。
+>
 > ### 迭代目标
 >
 > 给 NextPanel 现有的 AI 集成模块(`apps/server/src/openrouter/`)加上**自定义 AI Provider**支持,让用户除了 OpenRouter 之外还能选用国内大模型(尤其 **MiniMax**)、OpenAI、DeepSeek、Kimi、智谱、通义,或任意 OpenAI 兼容端点。
