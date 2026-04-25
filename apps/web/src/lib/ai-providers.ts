@@ -35,14 +35,14 @@ export const AI_PROVIDER_PRESETS: AIProviderPreset[] = [
   {
     id: 'deepseek',
     label: 'DeepSeek',
-    baseURL: 'https://api.deepseek.com/v1',
+    baseURL: 'https://api.deepseek.com',
     defaultModel: 'deepseek-chat',
   },
   {
     id: 'minimax',
     label: 'MiniMax',
-    baseURL: 'https://api.minimax.chat/v1',
-    defaultModel: 'MiniMax-Text-01',
+    baseURL: 'https://api.minimaxi.com/v1',
+    defaultModel: 'MiniMax-M2.7',
   },
   {
     id: 'moonshot',
