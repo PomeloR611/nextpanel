@@ -2,6 +2,71 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+---
+
+## ⚠️ EXECUTION CONTEXT (read first)
+
+**This plan executes against a STAGING environment, not Windows local development.** Implementation iterates on a server-resident clone, then promotes to production after validation.
+
+| | |
+|---|---|
+| **Working directory (all paths in this plan)** | `/opt/apps/nextpanel-staging/` on `156.245.145.112` |
+| **Branch** | `feature/custom-ai-provider` |
+| **Database** | `nextpanel_staging` (separate from prod's `nextpanel`) |
+| **Backend port** | 3011 (prod is 3001) |
+| **Frontend port** | 3010 (prod is 3000) |
+| **PM2 processes** | `nextpanel-staging-server`, `nextpanel-staging-web` |
+| **External URL** | https://staging.pomeloagi.com |
+| **Staging admin** | admin / StAg1ngP@ssw0rd |
+
+### How subagents must execute commands
+
+Every shell command in tasks below runs on the staging server via SSH:
+
+```bash
+SSHPASS='f335VTHWGOBper' SSH_ASKPASS=/tmp/np/askpass.sh SSH_ASKPASS_REQUIRE=force   ssh -o StrictHostKeyChecking=accept-new root@156.245.145.112     "cd /opt/apps/nextpanel-staging && <COMMAND>"
+```
+
+Where `<COMMAND>` is the actual command shown in the task. Replace any `D:/工程/nextpanel/...` path references in original tasks below with `/opt/apps/nextpanel-staging/...`.
+
+### File reading and writing
+
+Subagents reading code can also read it from the Windows local mirror at `D:/工程/nextpanel/` (same git history). But writing/editing must happen on staging via `ssh ... "cat > file <<EOF ... EOF"` heredoc patterns or the Edit tool targeting the local mirror followed by an scp.
+
+**Simplest pattern**: use SSH heredoc to write files directly on staging. No local mirror sync needed.
+
+### After every code-changing task
+
+Reload staging PM2 processes to verify the change works in the running stack:
+
+```bash
+ssh ... "pm2 reload nextpanel-staging-server nextpanel-staging-web"
+sleep 5
+ssh ... "curl -s -o /dev/null -w 'staging: %{http_code}\n' -H 'Host: staging.pomeloagi.com' http://127.0.0.1/"
+```
+Expected: 307 (redirect to /servers).
+
+### Git identity
+
+All commits use:
+```bash
+git -c user.email="henianren@gmail.com" -c user.name="henianren" commit -m "..."
+```
+
+(NextPanel server has no global git config; inline identity required.)
+
+### Why this structure
+
+The original plan (below) was drafted assuming Windows local + docker-compose postgres. This staging-based execution achieves the user's stated goal: *validate the new feature on staging using the production deployment process before touching production.*
+
+After all tasks 1-7 complete on staging, Task 8 validates manually, then NEW Task 9 (added at the end) handles the production deployment.
+
+---
+
+# Custom AI Provider Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
 **Goal:** Allow NextPanel users to point its AI integration at any OpenAI-compatible endpoint (OpenRouter / OpenAI / DeepSeek / MiniMax / Kimi / 智谱 / 通义 / custom) instead of being locked to OpenRouter.
 
 **Architecture:** Add a single `baseURL` column to the existing `OpenRouterSetting` table; replace 3 hardcoded `https://openrouter.ai/api/v1` literals in the backend service with `${config.baseURL}`; add a Provider preset dropdown in the settings page that auto-fills the baseURL field. Module name, table name, API routes, encrypted-field name all kept as-is to minimize diff and risk to the running production deployment.
@@ -1251,3 +1316,132 @@ pm2 reload nextpanel-server nextpanel-web
 ```
 
 DO NOT do this until you've signed off on the manual smoke test.
+
+---
+
+## Task 9: Promote to production (manual approval gate)
+
+**Files affected:** `/opt/apps/nextpanel/` on `156.245.145.112` (production directory; until now untouched by this plan)
+
+⚠️ **Do NOT execute this task without explicit user approval.** Task 8 staging smoke tests must all pass first, and the user must say something like "upgrade prod" / "go to production" / explicit OK.
+
+The reason: the production database is the user's only persistent OpenRouter config and possibly their only working AI integration. Any mistake here affects them directly. Staging exists precisely to catch issues before this gate.
+
+### Pre-deploy checklist (subagent must confirm before proceeding)
+
+- [ ] **Step 9.1: Verify prerequisites**
+
+```bash
+SSHPASS='f335VTHWGOBper' SSH_ASKPASS=/tmp/np/askpass.sh SSH_ASKPASS_REQUIRE=force   ssh -o StrictHostKeyChecking=accept-new root@156.245.145.112     "echo '=== current prod state ===' &&
+     cd /opt/apps/nextpanel &&
+     git log --oneline -1 &&
+     pm2 list | grep -E 'nextpanel-(server|web)' &&
+     curl -sI -m 10 https://pomeloagi.com/ | head -1"
+```
+
+Expected: prod still on `main`, both PM2 processes online, https returns 307 (or 200).
+
+- [ ] **Step 9.2: Backup prod DB before migration**
+
+```bash
+ssh ... "sudo -u postgres pg_dump nextpanel > /opt/backups/nextpanel/pre-ai-provider-$(date +%Y%m%d-%H%M%S).sql && ls -lh /opt/backups/nextpanel/ | tail -3"
+```
+
+Expected: dump file created, size ~100KB-1MB depending on data.
+
+- [ ] **Step 9.3: Bundle staging branch and ship to prod path**
+
+The feature branch lives at `/opt/apps/nextpanel-staging/` with all 7 implementation commits + this plan. Prod's git remote points to upstream `tripplemay/nextpanel` which we don't write to. So we bundle from staging and apply to prod:
+
+```bash
+ssh ... "cd /opt/apps/nextpanel-staging && git bundle create /tmp/feature-final.bundle main..feature/custom-ai-provider && cd /opt/apps/nextpanel && git fetch /tmp/feature-final.bundle 'refs/heads/feature/custom-ai-provider:refs/heads/feature/custom-ai-provider'"
+```
+
+- [ ] **Step 9.4: Switch prod to feature branch**
+
+```bash
+ssh ... "cd /opt/apps/nextpanel && git checkout feature/custom-ai-provider && git log --oneline -3"
+```
+
+Expected: HEAD now at the latest implementation commit.
+
+- [ ] **Step 9.5: Install + build on prod**
+
+```bash
+ssh ... "cd /opt/apps/nextpanel && pnpm install --no-frozen-lockfile 2>&1 | tail -3 && cd apps/server && pnpm exec prisma generate 2>&1 | tail -2"
+ssh ... "cd /opt/apps/nextpanel/packages/shared && pnpm build 2>&1 | tail -2"
+ssh ... "cd /opt/apps/nextpanel/apps/server && rm -rf dist tsconfig.tsbuildinfo && NODE_OPTIONS='--max-old-space-size=1500' pnpm build 2>&1 | tail -3"
+ssh ... "cd /opt/apps/nextpanel/apps/web && rm -rf .next && NODE_OPTIONS='--max-old-space-size=1500' NEXT_TELEMETRY_DISABLED=1 pnpm build 2>&1 | tail -5"
+```
+
+Expected: each step completes without error. `apps/server/dist/main.js` must exist (non-empty), and `apps/web/.next/BUILD_ID` must exist.
+
+- [ ] **Step 9.6: Apply migration to prod DB**
+
+```bash
+ssh ... "cd /opt/apps/nextpanel/apps/server && pnpm exec prisma migrate deploy 2>&1 | tail -10"
+```
+
+Expected: `1 migration found in prisma/migrations` then `Applying migration <TIMESTAMP>_add_baseurl_to_openrouter` then `The following migration(s) have been applied`.
+
+- [ ] **Step 9.7: PM2 reload (graceful, < 3s downtime)**
+
+```bash
+ssh ... "pm2 reload nextpanel-server nextpanel-web && sleep 5 && pm2 list | grep nextpanel-"
+```
+
+Expected: both processes show `online` with uptime reset.
+
+- [ ] **Step 9.8: Verify production stack**
+
+```bash
+# Backend health
+ssh ... "curl -s -o /dev/null -w 'backend login: %{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{\"username\":\"admin\",\"password\":\"<PROD_PASSWORD>\"}' http://127.0.0.1:3001/api/auth/login"
+# Web health (via Cloudflare)
+curl -s -o /dev/null -w 'https prod: %{http_code}\n' -L -m 15 https://pomeloagi.com/
+```
+
+Expected: backend 201, https 200.
+
+If any of these fail → immediately run **Step 9.10 rollback**.
+
+- [ ] **Step 9.9: Manual sanity check (user does this in browser)**
+
+Pause for user to confirm at https://pomeloagi.com :
+1. Login still works
+2. Servers list still loads with both `156.245.145.112` and `163.128.99.148` showing ONLINE
+3. Nodes page loads
+4. Settings → AI Provider page now shows the new Provider dropdown
+5. Existing OpenRouter config status still displays
+
+If user gives green light, deployment is complete. If issues → run rollback.
+
+- [ ] **Step 9.10: Rollback procedure (only if Step 9.8 / 9.9 fails)**
+
+```bash
+ssh ... "cd /opt/apps/nextpanel && git checkout main && pm2 reload nextpanel-server nextpanel-web"
+# Optional: drop the new column to fully restore old schema (only if downgrade is desired)
+# Otherwise the column stays harmlessly with default value
+```
+
+Old code on `main` doesn't reference `baseURL`, so the column being present is irrelevant. Reverting code + reload restores prior behavior.
+
+If you also want to restore DB (e.g., if seed/data corruption): `sudo -u postgres psql nextpanel < /opt/backups/nextpanel/pre-ai-provider-<TS>.sql`
+
+---
+
+## Final commit summary (after all tasks complete)
+
+`feature/custom-ai-provider` branch on staging contains in order:
+
+1. `bd9e4ce` — docs: spec
+2. `52d2980` — docs: plan
+3. (new) — feat: schema migration
+4. (new) — feat: DTO baseURL
+5. (new) — feat: settings service baseURL
+6. (new) — feat: service.ts use config.baseURL
+7. (new) — feat: frontend types
+8. (new) — feat: provider preset constants
+9. (new) — feat: settings page UI
+
+After Task 9 succeeds, prod `/opt/apps/nextpanel/` is on the same branch at the same HEAD. The branch is **never merged to main** per the user's directive.

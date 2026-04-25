@@ -1,0 +1,41 @@
+module.exports = {
+  apps: [
+    {
+      name: 'nextpanel-staging-server',
+      script: 'pnpm',
+      args: 'run start',
+      cwd: '/opt/apps/nextpanel-staging/apps/server',
+      env: {
+        NODE_ENV: 'production',
+        PORT: 3011,
+      },
+      watch: false,
+      restart_delay: 10000,
+      max_restarts: 10,
+      min_uptime: 10000,
+      max_memory_restart: '1G',
+      output: '/var/log/nextpanel/staging-server-out.log',
+      error: '/var/log/nextpanel/staging-server-err.log',
+      log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
+    },
+    {
+      name: 'nextpanel-staging-web',
+      script: 'pnpm',
+      args: 'run start',
+      cwd: '/opt/apps/nextpanel-staging/apps/web',
+      env: {
+        NODE_ENV: 'production',
+        PORT: 3010,
+        API_URL: 'http://127.0.0.1:3011',
+      },
+      watch: false,
+      restart_delay: 10000,
+      max_restarts: 10,
+      min_uptime: 10000,
+      max_memory_restart: '1G',
+      output: '/var/log/nextpanel/staging-web-out.log',
+      error: '/var/log/nextpanel/staging-web-err.log',
+      log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
+    },
+  ],
+};
