@@ -3,7 +3,10 @@ import { Interval } from '@nestjs/schedule';
 import { PrismaService } from '../prisma.service';
 
 interface RuleDef {
-  url: string;
+  /** Remote URL to fetch the rule list from. Mutually exclusive with staticContent. */
+  url?: string;
+  /** Inline rule list content. Mutually exclusive with url. Used for hardcoded rules. */
+  staticContent?: string;
   /** Clash rule-provider behavior type */
   behavior: 'domain' | 'ipcidr' | 'classical';
 }
@@ -51,6 +54,18 @@ export const RULE_DEFS: Record<string, RuleDef> = {
     url: 'https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/OpenAI/OpenAI.yaml',
     behavior: 'classical',
   },
+  // ── Panel-managed (inline static content, no remote fetch) ─────────────────
+  'direct-cdn': {
+    behavior: 'domain',
+    staticContent: [
+      'payload:',
+      "  - '+.steampowered.com'",
+      "  - '+.steamcontent.com'",
+      "  - '+.steamstatic.com'",
+      "  - '+.steamserver.net'",
+      '',
+    ].join('\n'),
+  },
 };
 
 @Injectable()
@@ -75,6 +90,21 @@ export class RulesService {
 
   private async refreshOne(name: string) {
     const def = RULE_DEFS[name];
+    // Static rule: write content directly, no network fetch.
+    if (def.staticContent !== undefined) {
+      await this.prisma.ruleCache.upsert({
+        where: { name },
+        create: { name, content: def.staticContent },
+        update: { content: def.staticContent },
+      });
+      this.logger.debug(`Rule "${name}" set from static content (${def.staticContent.length} bytes)`);
+      return;
+    }
+    // Dynamic rule: fetch from remote URL.
+    if (!def.url) {
+      this.logger.warn(`Rule "${name}" has neither url nor staticContent; skipping`);
+      return;
+    }
     try {
       const res = await fetch(def.url, { signal: AbortSignal.timeout(15_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
