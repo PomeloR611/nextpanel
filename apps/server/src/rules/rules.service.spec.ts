@@ -102,18 +102,15 @@ describe('RulesService', () => {
       );
     });
 
-    it('direct-cdn rule contains the 4 Steam domain suffixes', () => {
+    it('direct-cdn rule contains only steampowered.com (CDN domains excluded)', () => {
       const directCdn = RULE_DEFS['direct-cdn'];
       expect(directCdn).toBeDefined();
       expect(directCdn.behavior).toBe('domain');
       expect(directCdn.staticContent).toBeDefined();
       expect(directCdn.url).toBeUndefined();
 
-      // Verify the 4 Steam domains are present
+      // Only the store/API domain is forced direct (CDN domains fall through to cncidr/GEOIP-CN)
       expect(directCdn.staticContent).toContain("'+.steampowered.com'");
-      expect(directCdn.staticContent).toContain("'+.steamcontent.com'");
-      expect(directCdn.staticContent).toContain("'+.steamstatic.com'");
-      expect(directCdn.staticContent).toContain("'+.steamserver.net'");
       expect(directCdn.staticContent).toMatch(/^payload:\n/);
     });
   });

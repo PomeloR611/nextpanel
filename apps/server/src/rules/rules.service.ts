@@ -60,9 +60,6 @@ export const RULE_DEFS: Record<string, RuleDef> = {
     staticContent: [
       'payload:',
       "  - '+.steampowered.com'",
-      "  - '+.steamcontent.com'",
-      "  - '+.steamstatic.com'",
-      "  - '+.steamserver.net'",
       '',
     ].join('\n'),
   },
