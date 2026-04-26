@@ -4,6 +4,33 @@
 
 ---
 
+> ## ❌ 已撤销的迭代:`feature/direct-cdn-rule`
+>
+> **结论:此分支生产部署后回滚,生产已重置为 `feature/custom-ai-provider` HEAD。**
+>
+> ### 尝试的目标
+>
+> 给 OpenClash 用户加一条 `RULE-SET,direct-cdn,DIRECT` 让 Steam 商店/下载流量直连国内 CDN(用户原始需求:Steam 等国内有 CDN 的服务不要走代理)。
+>
+> ### 实际发生
+>
+> 1. **第一版**(commit `94ff1e7`):规则集含 4 个 Steam 域名(steampowered.com / steamcontent.com / steamstatic.com / steamserver.net)。生产部署后用户反馈 **Steam 客户端下载报无网络** —— `+.steamcontent.com` 直连命中海外 Akamai CDN,该用户 ISP 路由不通。
+> 2. **热修**(commit `221ef16`):缩小到只剩 `+.steampowered.com`,期望商店直连+下载兜底走代理。结果用户反馈 **商店打不开** —— `+.steampowered.com` 直连在该用户网络下也失败。
+> 3. **结论**:该用户的 ISP/DNS 对 Steam 全系列直连都不友好。任何 Steam 域名 DIRECT 都会破坏体验。该用户的最佳方案是 Steam 全部走代理(本来现有 `MATCH → 漏网之鱼 → 节点选择` 的兜底就能干这个,不需要 direct-cdn)。
+>
+> ### 留下了什么(可复用)
+>
+> - `docs/superpowers/specs/2026-04-26-direct-cdn-rule-design.md` — 设计文档
+> - `docs/superpowers/plans/2026-04-26-direct-cdn-rule.md` — 实施计划
+> - 13 个测试用例(rules.service + uri-builder)— 验证 staticContent 机制可工作
+> - **`RuleDef.staticContent` 这个抽象本身是好的** — 以后真要做面板自管的内联规则集(比如某些用户网络真有可靠 China CDN 的服务),代码模板已就绪
+>
+> ### 教训
+>
+> Steam 等国内有 CDN 的服务直连这类需求**严重依赖用户具体 ISP / DNS / 路由**。同样的规则在不同网络环境结果可以是相反的。下次类似需求需要先在用户实际环境测一下 `curl --resolve` 或直接查 DNS 解析,再决定是否做规则。
+>
+> ---
+
 > ## ⚙️ 当前开发分支:`feature/custom-ai-provider`
 >
 > **本分支不会合入 `main`,合并前请确认。** 仅用于本次迭代的开发与验证。
