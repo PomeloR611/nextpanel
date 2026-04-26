@@ -51,11 +51,18 @@ describe('RulesService', () => {
   });
 
   describe('refreshAll', () => {
-    it('fetches all rule definitions and upserts them', async () => {
+    // Helper: count dynamic (URL-based) and static rules
+    const dynamicCount = Object.values(RULE_DEFS).filter((d) => d.url !== undefined).length;
+    const staticCount = Object.values(RULE_DEFS).filter((d) => d.staticContent !== undefined).length;
+    const totalCount = Object.keys(RULE_DEFS).length;
+
+    it('fetches all dynamic rules and upserts every rule (dynamic + static)', async () => {
       await svc.refreshAll();
 
-      expect(global.fetch).toHaveBeenCalledTimes(Object.keys(RULE_DEFS).length);
-      expect(mockPrisma.ruleCache.upsert).toHaveBeenCalledTimes(Object.keys(RULE_DEFS).length);
+      // Only dynamic rules trigger fetch
+      expect(global.fetch).toHaveBeenCalledTimes(dynamicCount);
+      // All rules end up in DB (static rules upsert without fetching)
+      expect(mockPrisma.ruleCache.upsert).toHaveBeenCalledTimes(totalCount);
     });
 
     it('continues refreshing other rules when one fetch fails', async () => {
@@ -65,15 +72,49 @@ describe('RulesService', () => {
 
       await svc.refreshAll(); // should not throw
 
-      // All but the first rule should succeed
-      expect(mockPrisma.ruleCache.upsert).toHaveBeenCalledTimes(Object.keys(RULE_DEFS).length - 1);
+      // Total upserts = (dynamicCount - 1 failed) + staticCount
+      expect(mockPrisma.ruleCache.upsert).toHaveBeenCalledTimes(dynamicCount - 1 + staticCount);
     });
 
-    it('handles non-ok HTTP responses gracefully', async () => {
+    it('handles non-ok HTTP responses gracefully (only static rules survive)', async () => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 404 });
 
       await svc.refreshAll(); // should not throw
-      expect(mockPrisma.ruleCache.upsert).not.toHaveBeenCalled();
+      // Only static rules upserted; all dynamic rules failed
+      expect(mockPrisma.ruleCache.upsert).toHaveBeenCalledTimes(staticCount);
+    });
+
+    it('uses staticContent for inline rules without making a fetch call', async () => {
+      // Find any static rule in RULE_DEFS to verify behavior
+      const staticEntry = Object.entries(RULE_DEFS).find(([, d]) => d.staticContent !== undefined);
+      expect(staticEntry).toBeDefined(); // sanity check: at least one static rule exists
+      const [name, def] = staticEntry!;
+
+      await svc.refreshAll();
+
+      // Verify the static rule was upserted with its exact staticContent
+      expect(mockPrisma.ruleCache.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { name },
+          create: { name, content: def.staticContent },
+          update: { content: def.staticContent },
+        }),
+      );
+    });
+
+    it('direct-cdn rule contains the 4 Steam domain suffixes', () => {
+      const directCdn = RULE_DEFS['direct-cdn'];
+      expect(directCdn).toBeDefined();
+      expect(directCdn.behavior).toBe('domain');
+      expect(directCdn.staticContent).toBeDefined();
+      expect(directCdn.url).toBeUndefined();
+
+      // Verify the 4 Steam domains are present
+      expect(directCdn.staticContent).toContain("'+.steampowered.com'");
+      expect(directCdn.staticContent).toContain("'+.steamcontent.com'");
+      expect(directCdn.staticContent).toContain("'+.steamstatic.com'");
+      expect(directCdn.staticContent).toContain("'+.steamserver.net'");
+      expect(directCdn.staticContent).toMatch(/^payload:\n/);
     });
   });
 });
