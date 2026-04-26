@@ -697,7 +697,7 @@ export function buildHiddifyDeepLink(subscriptionUrl: string): string {
 
 // ─── Full Clash / Mihomo subscription YAML ───────────────────────────────────
 
-const RULE_NAMES = ['reject', 'proxy', 'direct', 'cncidr', 'telegramcidr', 'netflix', 'youtube', 'apple', 'microsoft', 'openai'] as const;
+const RULE_NAMES = ['reject', 'proxy', 'direct', 'cncidr', 'telegramcidr', 'netflix', 'youtube', 'apple', 'microsoft', 'openai', 'direct-cdn'] as const;
 
 const RULE_BEHAVIOR: Record<typeof RULE_NAMES[number], string> = {
   reject: 'domain',
@@ -710,6 +710,7 @@ const RULE_BEHAVIOR: Record<typeof RULE_NAMES[number], string> = {
   apple: 'classical',
   microsoft: 'classical',
   openai: 'classical',
+  'direct-cdn': 'domain',
 };
 
 // ─── Country code → flag emoji + display name ──────────────────────────────
@@ -885,6 +886,7 @@ export function buildClashSubscription(nodes: NodeExportInfo[], panelUrl: string
     '  - RULE-SET,microsoft,🪟 Microsoft',
     '  - RULE-SET,telegramcidr,📱 Telegram',
     '  - RULE-SET,openai,🤖 AI 服务',
+    '  - RULE-SET,direct-cdn,DIRECT',
     '  - RULE-SET,proxy,🚀 节点选择',
     '  - RULE-SET,direct,DIRECT',
     '  - RULE-SET,cncidr,DIRECT',
