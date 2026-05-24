@@ -315,4 +315,16 @@ describe('buildClashSubscription – direct-cdn rule integration', () => {
     expect(openaiIdx).toBeGreaterThan(-1);
     expect(directCdnIdx).toBeGreaterThan(openaiIdx);
   });
+
+  it('emits a DOMAIN rule routing store.steampowered.com to 节点选择, placed BEFORE direct-cdn', () => {
+    // Specific override: Store page goes via proxy even though steampowered.com
+    // is otherwise direct via the direct-cdn ruleset.
+    const storeLine = '  - DOMAIN,store.steampowered.com,🚀 节点选择';
+    const storeIdx = yaml.indexOf(storeLine);
+    const directCdnIdx = yaml.indexOf('  - RULE-SET,direct-cdn,DIRECT');
+    expect(storeIdx).toBeGreaterThan(-1);
+    expect(directCdnIdx).toBeGreaterThan(-1);
+    // Store rule must come first so it short-circuits before direct-cdn matches.
+    expect(storeIdx).toBeLessThan(directCdnIdx);
+  });
 });

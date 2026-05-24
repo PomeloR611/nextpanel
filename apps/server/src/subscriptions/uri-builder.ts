@@ -890,6 +890,9 @@ export function buildClashSubscription(nodes: NodeExportInfo[], panelUrl: string
     '  - RULE-SET,microsoft,🪟 Microsoft',
     '  - RULE-SET,telegramcidr,📱 Telegram',
     '  - RULE-SET,openai,🤖 AI 服务',
+    // Store page goes via proxy (small assets benefit from low-RTT proxy path);
+    // other steampowered.com subdomains (downloads etc.) still match direct-cdn below.
+    '  - DOMAIN,store.steampowered.com,🚀 节点选择',
     '  - RULE-SET,direct-cdn,DIRECT',
     '  - RULE-SET,proxy,🚀 节点选择',
     '  - RULE-SET,direct,DIRECT',
