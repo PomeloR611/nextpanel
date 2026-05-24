@@ -1,4 +1,4 @@
-import { buildShareUri, buildClashProxy, buildSingboxOutbound } from './uri-builder';
+import { buildShareUri, buildClashProxy, buildSingboxOutbound, buildClashSubscription } from './uri-builder';
 import type { NodeExportInfo } from './uri-builder';
 import { REALITY_FLOW, REALITY_DEFAULT_SNI } from '../nodes/protocols/reality';
 
@@ -262,5 +262,57 @@ describe('buildClashProxy – UDP support', () => {
   it('SHADOWSOCKS proxy includes udp: true', () => {
     const yaml = buildClashProxy(shadowsocks as never)!;
     expect(yaml).toContain('udp: true');
+  });
+});
+
+describe('buildClashSubscription – direct-cdn rule integration', () => {
+  // Minimal node fixture; we only care about the rules section here
+  const minimalNode = {
+    id: 'n1',
+    name: 'TestNode',
+    serverIp: '1.2.3.4',
+    listenPort: 443,
+    protocol: 'VLESS',
+    transport: 'TCP',
+    tls: 'REALITY',
+    sni: 'www.google.com',
+    realityPubkey: 'aaaa',
+    realityShortId: '01',
+    realityFingerprint: 'chrome',
+    flow: 'xtls-rprx-vision',
+    credentials: { uuid: '11111111-1111-1111-1111-111111111111' },
+    countryCode: 'SG',
+    chainEnabled: false,
+  };
+
+  const yaml = buildClashSubscription([minimalNode as never], 'https://panel.example.com');
+
+  it('declares a direct-cdn rule provider with behavior=domain', () => {
+    expect(yaml).toContain('  direct-cdn:');
+    // The block following 'direct-cdn:' must include behavior=domain and the panel URL
+    const idx = yaml.indexOf('  direct-cdn:');
+    const block = yaml.slice(idx, idx + 200);
+    expect(block).toContain('behavior: domain');
+    expect(block).toContain('url: "https://panel.example.com/api/rules/direct-cdn"');
+  });
+
+  it('emits a RULE-SET,direct-cdn,DIRECT line in the rules section', () => {
+    expect(yaml).toContain('  - RULE-SET,direct-cdn,DIRECT');
+  });
+
+  it('places the direct-cdn rule line BEFORE the proxy rule line', () => {
+    const directCdnIdx = yaml.indexOf('  - RULE-SET,direct-cdn,DIRECT');
+    const proxyIdx = yaml.indexOf('  - RULE-SET,proxy,🚀 节点选择');
+    expect(directCdnIdx).toBeGreaterThan(-1);
+    expect(proxyIdx).toBeGreaterThan(-1);
+    expect(directCdnIdx).toBeLessThan(proxyIdx);
+  });
+
+  it('places the direct-cdn rule line AFTER the openai rule line', () => {
+    // Sanity: ensure we placed it in the use-case rule cluster, not at the very top
+    const openaiIdx = yaml.indexOf('  - RULE-SET,openai,🤖 AI 服务');
+    const directCdnIdx = yaml.indexOf('  - RULE-SET,direct-cdn,DIRECT');
+    expect(openaiIdx).toBeGreaterThan(-1);
+    expect(directCdnIdx).toBeGreaterThan(openaiIdx);
   });
 });
